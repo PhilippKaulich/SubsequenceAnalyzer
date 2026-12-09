@@ -24,8 +24,9 @@
     - [Identified Proteoforms](#identified-proteoforms)
     - [Fasta File](#fasta-file)
 - [Graphical User Interface](#graphical-user-interface)
-    - [Initialization](#initialization)
-    - [Visualization](#visualization)
+    - [Input data](#input-data-1)
+    - [Results](#results)
+    - [Proteoforms of a protein](#proteoforms-of-a-protein)
 - [Data Sets for Testing](#data-sets-for-testing)
 - [Output](#output)
     - [Potential cleavage analysis of subsequence proteoforms](#potential-cleavage-analysis-of-subsequence-proteoforms)
@@ -113,26 +114,32 @@ Fasta file, which was also used for database search. If database search was perf
 
 ## Graphical User Interface
 
-<img src="Various/GUI_2.PNG" style="zoom:100%" alt="GUI"/>
+<img src="Various/GUI_v2.png" alt="GUI"/>
 
-**Figure 2**: Graphical User Interface.
+**Figure 2**: Graphical User Interface after running the analysis with the demo data.
 
-### Initialization
+**Quick start:** click **Load demo data (E. coli)** and then **Run analysis**.
 
-1. Fasta File. Opens file dialog to select a Fasta File, see [Input Data](#input-data) for details.
-2. Proteoform File. Opens file dialog to select a proteoform file, see [Input Data](#input-data) for details.
-3. Select proteoform file format, see [Input Data](#input-data) for details.
-4. Select either Proteoform Level or PrSM Level. The PrSM level takes into account the number of PrSMs for each subsequence proteoform, i.e. the results of potential cleavage sites are weighted by the number of PrSMs. The selection has an effect only if the number of PrSMs of the proteoforms are included in the input file.
-5. Initialization: Reading of the input files and initialization of different analysis. This may take a while depending on the size of the input files. The progress of the calculations is displayed in the command line.
-6. Analyze FASTA: The tool calculates all theoretical proteoform termini of all proteins in the database (that is, it basically calculates the number of all dipeptide combinations in the database). The resulting heatmap with histograms is plotted and the heat map data are displayed in the command line window.
+### Input data
 
-### Visualization
+1. **Fasta file**: fasta file used for the database search, see [Input Data](#input-data).
+2. **Proteoforms**: proteoform file, see [Input Data](#input-data).
+3. **Format**: ProSight PD, Sequence list or TopPIC.
+4. **Version**: ProSight PD version of the export. "Auto-detect" recognizes the version from the column names.
+5. **Count**: Proteoform Level counts every proteoform once, PrSMs Level weights every proteoform by its number of PrSMs (only meaningful if the input contains PrSM counts).
+6. **Run analysis**: reads the input files and analyzes all proteoforms in the background. A summary (proteoforms found in the fasta file, potential cleavage events, truncations) is shown in the window, details are printed to the command line.
+7. **Analyze fasta only**: calculates all theoretical cleavage sites (dipeptides) of the fasta file and shows them as heatmap.
 
-1. Truncations: Generates pie chart of identified proteoforms, with distinction between N-terminal truncated, C-terminal truncated, N- and C-terminal truncated and full length (=not truncated) proteoforms.
-2. Potential Cleavage: Generates heatmap showing the number of amino acids identified in X and X'-Positions of N- and C-terminal truncated subsequence proteoforms.
-3. Methionine Cleavage: Generates plots displaying the N-terminal methionine cleavage excision properties.
-4. Export Data: Opens file dialog to select path were all results will be saved as txt-files.
-5. Analyze Accession: Select the protein accession of interest and "Analyze Accession" generates plots to visualize the identified proteoforms in respect to the full length proteoform.
+### Results
+
+1. **Potential cleavage**: heatmap of the X and X' positions of N- and C-terminally truncated subsequence proteoforms.
+2. **Truncations**: pie chart of full length, N-terminal, C-terminal and N- and C-terminal truncated proteoforms.
+3. **Methionine excision**: N-terminal methionine excision depending on the following amino acid.
+4. **Export CSV**: saves the potential cleavage site matrix as csv file.
+
+### Proteoforms of a protein
+
+Select a protein (sorted by number of proteoforms) and click **Show** to visualize its proteoforms relative to the full length sequence.
 
 
 ## Data Sets for Testing
@@ -144,21 +151,22 @@ The [Datasets](Datasets) folder contains:
 | `20210709_Uniprot_Human_reviewed.fasta` | Human UniProt/Swiss-Prot fasta file |
 | `Kaulich_2022_MultiCVFAIMS_Human_withPrSMs.csv` | Sequence list of human proteoforms with #PrSMs |
 | `McCool_23000Proteoforms_finalScience.csv` | Sequence list (TopPIC format) of ~23,000 human proteoforms |
-| `Demo_ProSightResults.txt` | *E. coli* proteoforms exported from ProSight PD 4.0 (requires an *E. coli* fasta file, e.g. UniProt proteome UP000000625) |
+| `Ecoli_K12_UP000000625.fasta` | *E. coli* K-12 reference proteome (UniProt UP000000625) |
+| `Demo_ProSightResults.txt` | *E. coli* proteoforms exported from ProSight PD 4.0 |
 
-The quickest start is the human fasta file together with one of the two human sequence lists (input format "Sequence list"). A detailed description of the expected output results after running the script is shown in [Output](#output).
+The demo data (`Ecoli_K12_UP000000625.fasta` + `Demo_ProSightResults.txt`) can be loaded with one click in the GUI. The human fasta file can be combined with the two human sequence lists (format "Sequence list"). A detailed description of the expected output results after running the script is shown in [Output](#output).
 
 
  ## Output
 
  Settings:
 
-- Input fasta file: *E. coli* fasta file
+- Input fasta file: `Datasets/Ecoli_K12_UP000000625.fasta`
 - Input proteoform file: `Datasets/Demo_ProSightResults.txt`
-- ProSightPD Search Result
-- Proteoform level
+- Format: ProSight PD (Auto-detect)
+- Count: Proteoform Level
 
-As soon as 'Initialization' is pressed, the analysis starts. The progress of the calculations is displayed in the command line. If there are proteoforms in the input that cannot be assigned to an accession number, these are also output in the command line.
+As soon as 'Run analysis' is pressed, the analysis starts. The progress of the calculations is displayed in the command line. If there are proteoforms in the input that cannot be assigned to an accession number, these are also output in the command line.
 
  All charts can be exported in different file formats.
 
@@ -249,7 +257,7 @@ AT, Many ideas for data visualization
 - v1.0.2 (November 2022): Included ambiguous subsequence proteoforms (can arise from multiple proteins) if all proteins have the same potential cleavage site
 - v1.0.3 (December 2022): Improved visualization, added histograms to heatmap
 - v2.0.1 (January 2023): New Graphical User Interface, added proteoform protein analysis
-- v2.1.0: Compatibility with current pandas (2.x/3.x, copy-on-write: the cleavage heatmap was empty before) and matplotlib (>= 3.9), stricter handling of ambiguous proteoforms (X and X' must both match), start methionine excision only for proteins starting with M, fixed TopPIC selection in the GUI, error messages in the GUI instead of crashes, unit tests and CI
+- v2.1.0: Compatibility with current pandas (2.x/3.x, copy-on-write: the cleavage heatmap was empty before) and matplotlib (>= 3.9), stricter handling of ambiguous proteoforms (X and X' must both match), start methionine excision only for proteins starting with M, fixed TopPIC selection in the GUI, redesigned GUI (responsive, background analysis, result summary, demo data button, automatic ProSight PD version detection), E. coli demo fasta, unit tests and CI
 
 
 ## License

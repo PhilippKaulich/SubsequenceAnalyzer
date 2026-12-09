@@ -40,20 +40,36 @@ class ReadProteoforms:
         self.subsequence_confidence = None
 
     def read_prosight_results(self, file: str,
-                              pd_version: str = 'ProSight v4.0') -> pd.DataFrame:
-        """ Reads proteoforms exported from Proteome Discoverer (txt) """
-        if pd_version not in PROSIGHT_CONFIDENCE_COLUMNS:
+                              pd_version: str = None) -> pd.DataFrame:
+        """
+        Reads proteoforms exported from Proteome Discoverer (txt). If the
+        columns of ``pd_version`` are not present, the ProSight PD version
+        is detected automatically from the column names
+        (see ``self.pd_version``).
+        """
+        if pd_version is not None and pd_version not in PROSIGHT_CONFIDENCE_COLUMNS:
             raise ValueError("Unknown ProSight PD version: {} (supported: {})".format(
                 pd_version, ", ".join(PROSIGHT_CONFIDENCE_COLUMNS)))
-        self.annotated_confidence, self.subsequence_confidence = \
-            PROSIGHT_CONFIDENCE_COLUMNS[pd_version]
         df = pd.read_csv(file, on_bad_lines="warn", delimiter="\t")
-        required = [self.sequence, self.prsms, self.annotated_confidence,
-                    self.subsequence_confidence]
-        missing = [col for col in required if col not in df.columns]
+        missing = [col for col in (self.sequence, self.prsms) if col not in df.columns]
         if missing:
-            raise ValueError("Columns missing in {}: {}. Correct ProSight PD "
-                             "version selected?".format(file, missing))
+            raise ValueError("Columns missing in {}: {}. Is this a ProSight PD "
+                             "proteoform export?".format(file, missing))
+        candidates = ([pd_version] if pd_version else []) +             [v for v in PROSIGHT_CONFIDENCE_COLUMNS if v != pd_version]
+        for version in candidates:
+            if all(col in df.columns for col in PROSIGHT_CONFIDENCE_COLUMNS[version]):
+                break
+        else:
+            raise ValueError("No ProSight PD confidence columns found in {} "
+                             "(supported versions: {})".format(
+                                 file, ", ".join(PROSIGHT_CONFIDENCE_COLUMNS)))
+        if pd_version is None:
+            print("Detected", version)
+        elif version != pd_version:
+            print("Columns of {} not found, detected {}".format(pd_version, version))
+        self.pd_version = version
+        self.annotated_confidence, self.subsequence_confidence = \
+            PROSIGHT_CONFIDENCE_COLUMNS[version]
         print("Opened", file)
         print("Number of all identified proteoforms:", len(df.index))
         return df

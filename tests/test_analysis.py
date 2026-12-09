@@ -133,3 +133,28 @@ def test_read_prosight_demo():
 def test_read_prosight_wrong_version():
     with pytest.raises(ValueError):
         ReadProteoforms().read_prosight_results("x.txt", pd_version="v9")
+
+
+DATASETS = os.path.join(os.path.dirname(__file__), "..", "Datasets")
+
+
+def test_read_prosight_autodetect_version():
+    r = ReadProteoforms()
+    r.read_prosight_results(os.path.join(DATASETS, "Demo_ProSightResults.txt"),
+                            pd_version="ProSight v4.2")
+    assert r.pd_version == "ProSight v4.0"
+    r2 = ReadProteoforms()
+    r2.read_prosight_results(os.path.join(DATASETS, "Demo_ProSightResults.txt"))
+    assert r2.pd_version == "ProSight v4.0"
+
+
+def test_demo_end_to_end():
+    a = AnalyzeCleavageSites(os.path.join(DATASETS, "Ecoli_K12_UP000000625.fasta"))
+    r = ReadProteoforms()
+    df = r.read_prosight_results(os.path.join(DATASETS, "Demo_ProSightResults.txt"))
+    aa_df, acc, truncations, met = a.find_subsequence_termini(
+        df[r.sequence], df[r.prsms], list(df[r.subsequence_confidence]),
+        list(df[r.annotated_confidence]))
+    assert len(a.not_found) <= 1
+    assert aa_df.values.sum() > 600
+    assert sum(truncations) == len(df) - len(a.not_found)
