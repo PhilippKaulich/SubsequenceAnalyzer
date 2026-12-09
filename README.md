@@ -1,7 +1,7 @@
 # Subsequence Analyzer
 
  <p align="center">
-<img src="https://img.shields.io/badge/python-3.9+-blue.svg" alt="Python Version">
+<img src="https://img.shields.io/badge/python-3.10+-blue.svg" alt="Python Version">
 <img src="https://img.shields.io/badge/license-BSD--3--Clause-blue.svg" alt="License">
 <a href="https://github.com/PhilippKaulich/SubsequenceAnalyzer/actions/workflows/tests.yml"><img src="https://github.com/PhilippKaulich/SubsequenceAnalyzer/actions/workflows/tests.yml/badge.svg" alt="Tests"></a>
 </p>
@@ -65,7 +65,7 @@ For each proteoform, the tool searches the corresponding full length protein in 
 
 ## Requirements
 
-- Python 3.9 or higher
+- Python 3.10 or higher
 
 ### Packages
 
