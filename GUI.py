@@ -1,230 +1,208 @@
 # -*- coding: utf-8 -*-
 """
-Created on Sun Sep  5 20:41:57 2021
+Graphical user interface of the Subsequence Analyzer.
 
-@author: Phili
+Run with:  python GUI.py
+
+@author: Philipp T. Kaulich
 """
 
-import pandas as pd
+import functools
+import os
 import sys
-import pickle
-from PyQt5 import QtWidgets, QtCore, uic
-from PyQt5.QtWidgets import QWidget, QFileDialog, QTextEdit, QVBoxLayout, QScrollArea
+import traceback
 
-from collections import Counter
+from PyQt5 import QtWidgets, QtCore, uic
+from PyQt5.QtWidgets import QWidget, QFileDialog, QTextEdit, QVBoxLayout, \
+    QMessageBox
 
 import AnalyzeCleavageSites
 import ReadProteoforms
 from Settings import Settings
 from MyPlots import create_cleavage_site_plot, truncations_pi_chart, \
-    plot_methionin_cleaveage, plot_methionin_cleavaege_absolut, subsequence_visualization
+    plot_methionin_cleaveage, plot_methionin_cleavaege_absolut, \
+    subsequence_visualization
 
 
-# enable scaling high DPI mode 
-QtWidgets.QApplication.setAttribute(QtCore.Qt.AA_EnableHighDpiScaling, True) 
-# if hasattr(QtCore.Qt, 'AA_EnableHighDpiScaling'):
-#     QtWidgets.QApplication.setAttribute(QtCore.Qt.AA_EnableHighDpiScaling, True)
-
-# if hasattr(QtCore.Qt, 'AA_UseHighDpiPixmaps'):
-#     QtWidgets.QApplication.setAttribute(QtCore.Qt.AA_UseHighDpiPixmaps, True)
+UI_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "GUI.ui")
 
 
-
-# fasta = "Dataset\\PTK_Ecoli_FASTA_all.fasta"
-# a = AnalyzeCleavageSites(fasta)
-# r = ReadProteoforms.ReadProteoforms(pd_version="v4.0")
-# df = r.read_file("Dataset\\test_3_Proteoforms.txt")
-# aa_df = a.find_subsequence_termini(df["Sequence"], df["# PrSMs"])
-
+def show_errors(method):
+    """ Shows exceptions in a message box instead of crashing the GUI """
+    @functools.wraps(method)
+    def wrapper(self, *_signal_args):
+        # Qt signals may pass extra arguments (e.g. 'checked'), ignore them
+        try:
+            return method(self)
+        except Exception as e:
+            traceback.print_exc()
+            QtWidgets.QApplication.restoreOverrideCursor()
+            QMessageBox.critical(self, Settings.gui_title,
+                                 "{}: {}".format(type(e).__name__, e))
+    return wrapper
 
 
 class Ui(QtWidgets.QMainWindow):
     def __init__(self):
-        super(Ui, self).__init__()
-        uic.loadUi('GUI.ui', self)
-        title = Settings.gui_title
-        self.setWindowTitle(title)
+        super().__init__()
+        uic.loadUi(UI_FILE, self)
+        self.setWindowTitle(Settings.gui_title)
+        self.fasta_file = ""
+        self.proteoform_file = ""
+        self.analysis = None
+        self.analysis_fasta_file = None
+        self.potential_cleavage = None
+        self.accession_proteoforms = {}
+        self.truncations = None
+        self.met_cleav = None
         self.show()
-        
-        ###
 
-        
+    # ---------- helpers ----------
+    def _warn(self, text):
+        QMessageBox.warning(self, Settings.gui_title, text)
+
+    def _initialized(self):
+        if self.potential_cleavage is None:
+            self._warn("Please run 'Initialization' first.")
+            return False
+        return True
+
+    def _get_analysis(self):
+        """ Loads the fasta file only once per selected file """
+        if not self.fasta_file:
+            raise ValueError("Please select a fasta file first.")
+        if self.analysis is None or self.analysis_fasta_file != self.fasta_file:
+            self.analysis = AnalyzeCleavageSites.AnalyzeCleavageSites(self.fasta_file)
+            self.analysis_fasta_file = self.fasta_file
+        return self.analysis
+
+    # ---------- slots (connected in GUI.ui) ----------
     def load_fasta_file(self):
-        file_filter = Settings.fasta_file_filter
-        initialFilter = Settings.fasta_initialFilter
-        self.fasta_file = QFileDialog.getOpenFileName(caption = 'Load Fasta File',
-            directory = '', filter = file_filter, initialFilter = initialFilter)[0]
-        self.text_fasta_file.setText(self.fasta_file.split("/")[-1])
+        file_name = QFileDialog.getOpenFileName(
+            self, caption='Load Fasta File', directory='',
+            filter=Settings.fasta_file_filter,
+            initialFilter=Settings.fasta_initialFilter)[0]
+        if file_name:
+            self.fasta_file = file_name
+            self.text_fasta_file.setText(os.path.basename(file_name))
 
-        
-    
     def load_proteoform_file(self):
-        file_filter = Settings.proteoform_file_filter
-        initialFilter = Settings.proteoform_initialFilter
-        self.proteoform_file = QFileDialog.getOpenFileName(caption = 'Load Proteoform File',
-            directory = '', filter = file_filter, initialFilter = initialFilter)[0]
-        self.text_proteoform_file.setText(self.proteoform_file.split("/")[-1])
-    
-    
+        file_name = QFileDialog.getOpenFileName(
+            self, caption='Load Proteoform File', directory='',
+            filter=Settings.proteoform_file_filter,
+            initialFilter=Settings.proteoform_initialFilter)[0]
+        if file_name:
+            self.proteoform_file = file_name
+            self.text_proteoform_file.setText(os.path.basename(file_name))
+
     def change_level(self):
-        level = self.combobox_level.currentText()
-        print(level)
-    
-    
+        print("Level:", self.combobox_level.currentText())
+
+    @show_errors
     def initialization(self):
+        if not self.fasta_file or not self.proteoform_file:
+            self._warn("Please select a fasta file and a proteoform file first.")
+            return
+        QtWidgets.QApplication.setOverrideCursor(QtCore.Qt.WaitCursor)
         level = self.combobox_level.currentText()
-        a = AnalyzeCleavageSites.AnalyzeCleavageSites(self.fasta_file)
+        a = self._get_analysis()
         r = ReadProteoforms.ReadProteoforms()
         database_search = self.combobox_search.currentText()
-        if database_search == "ProSight PD":
+        subsequence, annotated = None, None
+        if database_search == Settings.database_prosight:
             pd_version = self.combobox_pd_version.currentText()
-            print("pd_version", pd_version)
+            print("PD version:", pd_version)
             df = r.read_prosight_results(self.proteoform_file, pd_version=pd_version)
-            proteoforms = df["Sequence"]
-            prsms = df["# PrSMs"]
+            proteoforms = list(df[r.sequence])
+            prsms = list(df[r.prsms])
             annotated = list(df[r.annotated_confidence])
             subsequence = list(df[r.subsequence_confidence])
-            
-        elif database_search == "TopPic":
+        elif database_search.lower() == Settings.database_toppic.lower():
             df = r.read_toppic_results(self.proteoform_file)
-            proteoforms = list(set(df["cleanSeq"]))
-            prsms = [1 for i in df.index]
-            subsequence = False
-            annotated = False
-
-        elif database_search == "Sequence list":
+            proteoforms = sorted(set(df["cleanSeq"]))
+            prsms = [1] * len(proteoforms)
+        elif database_search == Settings.database_sequencelist:
             df = r.read_sequence_list(self.proteoform_file)
-            proteoforms = list(df["Sequence"])
-            prsms = list(df["#PrSMs"])
-            subsequence = False
-            annotated = False
-            
-        self.potential_cleavage, self.accession_proteoforms, self.truncations, \
-        self.met_cleav = \
-                a.find_subsequence_termini(proteoforms, prsms, 
-                                           subsequence, annotated, level)
-                
+            proteoforms = list(df[Settings.database_sequence])
+            prsms = list(df[Settings.database_prsms])
+        else:
+            raise ValueError("Unknown input format: " + database_search)
 
- 
-        #### combobox
-        all_accessions = self.accession_proteoforms.keys() 
-        #number of proteoforms
-        number_of_proteoforms = [len(self.accession_proteoforms[i][1]) for i \
-                                 in self.accession_proteoforms]
-        number_of_prsms = [sum([self.accession_proteoforms[seq][1][index][3] for \
-                    index, _ in enumerate(self.accession_proteoforms[seq][1])]) \
-                    for seq in self.accession_proteoforms]
+        self.potential_cleavage, self.accession_proteoforms, self.truncations, \
+            self.met_cleav = a.find_subsequence_termini(
+                proteoforms, prsms, subsequence, annotated, level)
+
         self.combo_accessions.clear()
-        te = ["{}\t{}\t{}".format(acc, nproteoforms, nprsms) for acc, 
-              nproteoforms, nprsms in zip(list(all_accessions), 
-              number_of_proteoforms, number_of_prsms)]
-        self.combo_accessions.addItems(te)
-        
-    
+        items = []
+        for acc, (_, proteoform_list) in self.accession_proteoforms.items():
+            n_prsms = sum(p[3] for p in proteoform_list)
+            items.append("{}\t{}\t{}".format(acc, len(proteoform_list), n_prsms))
+        self.combo_accessions.addItems(items)
+        QtWidgets.QApplication.restoreOverrideCursor()
+        print("Initialization finished")
+
+    @show_errors
     def plot_potential_cleavage_site(self):
-        create_cleavage_site_plot(self.potential_cleavage)
+        if not self._initialized():
+            return
         print(self.potential_cleavage)
-    
-    
+        create_cleavage_site_plot(self.potential_cleavage)
+
+    @show_errors
     def plot_truncations(self):
-        print("Truncations", self.truncations)
+        if not self._initialized():
+            return
+        print("Truncations [N- and C-term, N-term, C-term, Full length]:",
+              self.truncations)
         truncations_pi_chart(self.truncations)
-        
-        
-        
-    def analyze_met_cleavage(self, d):
-        #d = {"notcleaved": [], "cleaved": []}
-        absolut_cleaved_sum = {}
-        notcleaved = Counter(d[Settings.not_cleaved])
-        print("Number of not-cleaved Start-Methionins", len(d[Settings.not_cleaved]))
-        cleaved = Counter(d[Settings.cleaved])
-        print("Number of cleaved Start-Methionins", len(d[Settings.cleaved]))
-        ration_cleaved_sum = {}
-        print("AA\tCleaved\tNot-Cleaved")
-        for aa in Settings.aa_list:
-            if aa not in notcleaved and aa not in cleaved: continue
-            if aa not in notcleaved: notcleaved[aa] = 0
-            if aa not in cleaved: cleaved[aa] = 0
-            absolut_cleaved_sum[aa] = [cleaved[aa], notcleaved[aa]]
-            print(aa, cleaved[aa], "\t", notcleaved[aa])
-            ration_cleaved_sum[aa] = cleaved[aa] / (cleaved[aa] + notcleaved[aa])
-        return absolut_cleaved_sum, ration_cleaved_sum
-        
-        
-        
+
+    @show_errors
     def plot_methionine_cleavage(self):
-        ## Met cleaved
-        met_cleav_absolut, met_cleav_ratio = self.analyze_met_cleavage(self.met_cleav)
+        if not self._initialized():
+            return
+        met_cleav_absolut, met_cleav_ratio = \
+            AnalyzeCleavageSites.AnalyzeCleavageSites.analyze_met_cleavage(self.met_cleav)
+        if not met_cleav_absolut:
+            self._warn("No proteoforms with (excised) start methionine found.")
+            return
         plot_methionin_cleaveage(met_cleav_ratio)
         plot_methionin_cleavaege_absolut(met_cleav_absolut)
-    
-    
-    # def plot(self):
-    #     level = self.combobox_level.currentText()
-    #     a = AnalyzeCleavageSites.AnalyzeCleavageSites(self.fasta_file)
-    #     r = ReadProteoforms.ReadProteoforms(pd_version="v4.0")
-    #     database_search = self.combobox_search.currentText()
-    #     if database_search == "ProSight PD":
-    #         df = r.read_prosight_results(self.proteoform_file)
-    #         self.potential_cleavage, self.accession_proteoforms, self.truncation = \
-    #             a.find_subsequence_termini(df["Sequence"], df["# PrSMs"], level)
-    #     elif database_search == "TopPic":
-    #         df = r.read_toppic_results(self.proteoform_file)
-    #         proteoforms = list(set(df["cleanSeq"]))
-    #         self.potential_cleavage, self.accession_proteoforms, self.truncation = \
-    #             a.find_subsequence_termini(proteoforms, [1 for i in df.index], level)
-    #     elif database_search == "Sequence list":
-    #         df = r.read_sequence_list(self.proteoform_file)
-    #         proteoforms = list(df["Sequence"])
-    #         prsms = list(df["#PrSMs"])
-    #         self.potential_cleavage, self.accession_proteoforms, self.truncation = \
-    #             a.find_subsequence_termini(proteoforms, prsms, level)
-    #     #self.show_about()
 
-    #     #### combobox
-    #     all_accessions = self.accession_proteoforms.keys() #sorted(list(self.accession_proteoforms.keys()))
-    #     #number of proteoforms
-    #     number_of_proteoforms = [len(self.accession_proteoforms[i][1]) for i in self.accession_proteoforms]
-    #     number_of_prsms = [sum([self.accession_proteoforms[seq][1][index][3] for index, _ in enumerate(self.accession_proteoforms[seq][1])]) for seq in self.accession_proteoforms]
-    #     # for i in range(len(number_of_proteoforms)):
-    #     #     print(list(all_accessions)[i], "MMMM", number_of_proteoforms[i], number_of_prsms[i])
-    #     self.combo_accessions.clear()
-    #     te = ["{}\t{}\t{}".format(acc, nproteoforms, nprsms) for acc, 
-    #           nproteoforms, nprsms in zip(list(all_accessions), number_of_proteoforms, number_of_prsms)]
-    #     self.combo_accessions.addItems(te)
-
-
-
+    @show_errors
     def database_analysis(self):
-        a = AnalyzeCleavageSites.AnalyzeCleavageSites(self.fasta_file)
-        a.analyze_aa_content_in_database()
-        
-        
-        
-        
+        QtWidgets.QApplication.setOverrideCursor(QtCore.Qt.WaitCursor)
+        df = self._get_analysis().analyze_aa_content_in_database()
+        QtWidgets.QApplication.restoreOverrideCursor()
+        create_cleavage_site_plot(df)
+
+    @show_errors
     def analyze_accession(self):
+        if not self._initialized():
+            return
+        if not self.combo_accessions.currentText():
+            self._warn("No accession with enough proteoforms available.")
+            return
         accession = self.combo_accessions.currentText().split("\t")[0]
-        protein_sequence, ll = self.accession_proteoforms[accession]
-        # print(accession, protein_length, ll)
-        if len(ll) >1:
-            subsequence_visualization(ll, protein_sequence, accession)
-        
+        protein_sequence, proteoforms = self.accession_proteoforms[accession]
+        if len(proteoforms) > 1:
+            subsequence_visualization(proteoforms, protein_sequence, accession)
 
-
+    @show_errors
     def export_data(self):
-        file_filter = Settings.export_file_filter
-        initialFilter = Settings.export_initialFilter
-        file_name = QFileDialog.getSaveFileName(caption = 'Save results as',
-            directory = '', filter = file_filter, initialFilter = initialFilter)[0]
+        if not self._initialized():
+            return
+        file_name = QFileDialog.getSaveFileName(
+            self, caption='Save results as', directory='',
+            filter=Settings.export_file_filter,
+            initialFilter=Settings.export_initialFilter)[0]
+        if not file_name:
+            return
         self.potential_cleavage.to_csv(file_name)
-        print(file_name, "erfolgerich gespeichert")
-        
-        
+        print(file_name, "successfully saved")
 
     def show_about(self):
-        text = Settings.about
         self.w = ResultWindow()
-        self.w.textedit.setText(text)
+        self.w.textedit.setText(Settings.about)
         self.w.show()
 
 
@@ -239,6 +217,13 @@ class ResultWindow(QWidget):
         self.setLayout(layout)
 
 
-app = QtWidgets.QApplication(sys.argv)
-window = Ui()
-app.exec_()
+def main():
+    # enable scaling high DPI mode
+    QtWidgets.QApplication.setAttribute(QtCore.Qt.AA_EnableHighDpiScaling, True)
+    app = QtWidgets.QApplication(sys.argv)
+    window = Ui()  # noqa: F841 (keep reference)
+    sys.exit(app.exec_())
+
+
+if __name__ == "__main__":
+    main()

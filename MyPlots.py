@@ -1,17 +1,11 @@
 # -*- coding: utf-8 -*-
 """
-Created on Fri Dec  2 07:24:57 2022
-
-@author: Philipp
-"""
-
-# -*- coding: utf-8 -*-
-"""
 Created on Wed Nov 23 21:08:37 2022
 
 @author: Phili
 """
 
+import matplotlib
 import matplotlib.pyplot as plt
 import seaborn as sns
 
@@ -23,7 +17,6 @@ from collections import Counter
 from matplotlib.ticker import MaxNLocator, FormatStrFormatter
 from matplotlib.cm import ScalarMappable
 from adjustText import adjust_text
-import matplotlib.ticker as mtick
 
 
 def create_cleavage_site_plot(df):
@@ -152,7 +145,8 @@ def flat_list(l):
     return flat_list
 
 
-def subsequence_visualization(ll=[[1,5,"BVG",9], [2,16,"BVG",2], [5,19,"BVG",10], [3,16,"BVG",7], [4,12,"BVG",5]], protein_sequence="ABDEFGHIKLIJKSDFBNRS", protein_accession="PXSD78"):
+def subsequence_visualization(ll, protein_sequence, protein_accession):
+    """ ll = [[start, end, sequence, #PrSMs], ...] """
 
     plt.figure(dpi=120)
     
@@ -170,11 +164,10 @@ def subsequence_visualization(ll=[[1,5,"BVG",9], [2,16,"BVG",2], [5,19,"BVG",10]
     plt.xlim([0, len(protein_sequence)])
     # Colormap
     if type(colors) != str:
-        my_cmap = plt.cm.get_cmap('YlOrRd')
-        my_cmap(colors)
+        my_cmap = matplotlib.colormaps['YlOrRd']
         sm = ScalarMappable(cmap=my_cmap, norm=plt.Normalize(0, max(psms)))
         sm.set_array([])
-        cbar = plt.colorbar(sm)
+        cbar = plt.colorbar(sm, ax=plt.gca())
         tick_list = calculate_ticks(max(psms))
         cbar.set_ticks(tick_list)
         cbar.ax.yaxis.set_major_formatter(FormatStrFormatter('%.0f'))
@@ -224,7 +217,8 @@ def proteoform_distribution(start, end, protein_sequence, protein_accession, yla
     
     
 
-def truncations_pi_chart(numbers=[1232,2342,651,241]): 
+def truncations_pi_chart(numbers):
+    """ numbers = [N- and C-term, N-term, C-term, Full length] """
     labels = ["N- and C-term \ntruncation", "N-term truncation", "C-term truncation", "Full length"]
     # sns.set(font_scale = 1.2)
     plt.figure(figsize=(8,8))
@@ -250,7 +244,8 @@ def truncations_pi_chart(numbers=[1232,2342,651,241]):
         
     
     
-def plot_methionin_cleaveage(d={'A': 0.9091324200913242, 'C': 0.17857142857142858, 'D': 0.007936507936507936, 'E': 0.017361111111111112, 'F': 0.0, 'G': 0.8554913294797688, 'H': 0.0, 'I': 0.07142857142857142, 'K': 0.0, 'L': 0.0, 'M': 0.0, 'N': 0.0, 'P': 0.8702359346642469, 'Q': 0.004454342984409799, 'R': 0.0, 'S': 0.9242152466367713, 'T': 0.862796833773087, 'V': 0.7871485943775101, 'W': 0.0, 'Y': 0.0}):
+def plot_methionin_cleaveage(d):
+    """ d = {aa: ratio of cleaved start methionines} """
     aa_radius = {"A": 0.77, "C": 1.22, "D": 1.43, "E": 1.77, "F": 1.90, 
                  "G": 0.00, "H": 1.78, "I": 1.56, "K": 2.08, "L": 1.54, 
                  "M": 1.80, "N": 1.45, "P": 1.25, "Q": 1.75, "R": 2.38, 
@@ -267,8 +262,6 @@ def plot_methionin_cleaveage(d={'A': 0.9091324200913242, 'C': 0.1785714285714285
     for i in range(len(x)):
         texts.append(plt.annotate(all_aa[i], (x[i]+0.01, y[i]+0.01), color="red"))
     adjust_text(texts, only_move={'points':'y', 'texts':'y'})#, arrowprops=dict(arrowstyle="->", color='r', lw=0.5))
-    plt.gca().set_yticklabels([f'{x:.0%}' for x in plt.gca().get_yticks()]) 
-    
     plt.gca().set_yticks([0,0.25,0.50,0.75,1.00])
     plt.gca().set_yticklabels(["0%", "25%", "50%", "75%", "100%"])
     
@@ -281,7 +274,8 @@ def plot_methionin_cleaveage(d={'A': 0.9091324200913242, 'C': 0.1785714285714285
     plt.show()
     
     
-def plot_methionin_cleavaege_absolut(d={"A": [12, 12], "B": [2, 12], "C": [12, 2]}):
+def plot_methionin_cleavaege_absolut(d):
+    """ d = {aa: [#cleaved, #not_cleaved]} """
     df = pd.DataFrame.from_dict(d, orient="index", columns=["Met cleaved", "Met not-cleaved"])
     print(df)
     # plt.figure()
