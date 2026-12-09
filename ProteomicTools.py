@@ -20,12 +20,12 @@ class ProteomicTools:
         if "U" in sequence: return 0
         try:
             return pyteomics.electrochem.gravy(sequence)
-        except:
+        except Exception:
             return 0
     
     def calculate_pI(self, sequence):
         try:
             return pyteomics.electrochem.pI(sequence)
-        except:
-            print(sequence, "some problem")
+        except Exception as e:
+            print("pI calculation failed for", sequence, e)
             return 0

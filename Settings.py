@@ -9,21 +9,22 @@ class Settings:
     
     
     about = """
-        Cleavage Analysis TDP
-        v.2.0.0 (January, 2023)
+        Subsequence Analyzer
+        v2.1.0
         by Philipp T. Kaulich 
         
-        Manual: -
+        Manual: https://github.com/PhilippKaulich/SubsequenceAnalyzer
         Contact: p.kaulich@iem.uni-kiel.de        
         """
-    
-    
+
+    version = "2.1.0"
+
     aa_list = ['A', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'K', 'L', 'M', 
                     'N', 'P', 'Q', 'R', 'S', 'T', 'V', 'W', 'Y']
     not_cleaved = "not_cleaved"
     cleaved = "cleaved"
-    proteoform_level = ""
-    prsm_level = ""
+    proteoform_level = "Proteoform Level"
+    prsm_level = "PrSMs Level"
     
     
     
@@ -37,7 +38,7 @@ class Settings:
     proteoform_initialFilter = 'txt file (*.txt)'
     
     database_prosight = "ProSight PD"
-    database_toppic = "TopPic"
+    database_toppic = "TopPIC"
     database_sequencelist = "Sequence list"
     
     database_sequence = "Sequence"

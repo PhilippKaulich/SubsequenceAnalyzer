@@ -1,19 +1,32 @@
 # -*- coding: utf-8 -*-
 """
-Created on Wed Oct  5 13:24:13 2022
+Reading of proteoform identifications (ProSight PD, TopPIC, sequence lists).
 
-@author: Philipp
+@author: Philipp T. Kaulich
 """
 
-
-import pandas as pd
-import ProteomicTools
 import re
 
+import pandas as pd
+
+import ProteomicTools
+from Settings import Settings
 
 
 proteomic_tools = ProteomicTools.ProteomicTools()
 
+
+PROSIGHT_CONFIDENCE_COLUMNS = {
+    "ProSight v4.0": (
+        "Confidence (by Search Engine): ProSightPD 4.0 Annotated Proteoform Search Node",
+        "Confidence (by Search Engine): ProSightPD 4.0 Subsequence Search"),
+    "ProSight v4.1": (
+        "Confidence (by Search Engine): ProSightPD 4.1 Annotated Proteoform Search",
+        "Confidence (by Search Engine): ProSightPD 4.1 Subsequence Search"),
+    "ProSight v4.2": (
+        "Confidence (by Search Engine): ProSightPD 4.2 Annotated Proteoform Search",
+        "Confidence (by Search Engine): ProSightPD 4.2 Subsequence Search"),
+}
 
 
 class ReadProteoforms:
@@ -23,139 +36,127 @@ class ReadProteoforms:
         self.residue_cleavage = '% Residue Cleavages'
         self.prsms = '# PrSMs'
         self.c_score = 'Best PrSM C-Score'
+        self.annotated_confidence = None
+        self.subsequence_confidence = None
 
-
-
-
-
-    
-    def read_prosight_results(self, file: str, pd_version: str = 'ProSight v4.0') -> pd.DataFrame:
-        """ return dataframe of subsequence_proteoforms"""
-        if pd_version == 'ProSight v4.1':
-            self.annotated_confidence = 'Confidence (by Search Engine): ' \
-                                    'ProSightPD 4.1 Annotated Proteoform Search'
-            self.subsequence_confidence = 'Confidence (by Search Engine): ' \
-                                        'ProSightPD 4.1 Subsequence Search'
-        elif pd_version == "ProSight v4.0":
-            self.annotated_confidence = 'Confidence (by Search Engine): ' \
-                                'ProSightPD 4.0 Annotated Proteoform Search Node'
-            self.subsequence_confidence = 'Confidence (by Search Engine):' \
-                            ' ProSightPD 4.0 Subsequence Search'
-        elif pd_version == "ProSight v4.2":
-            self.annotated_confidence = 'Confidence (by Search Engine): ProSightPD 4.2 Annotated Proteoform Search'
-            self.subsequence_confidence = 'Confidence (by Search Engine): ProSightPD 4.2 Subsequence Search'
-        else:
-            print ("PD-Version is wrong!", pd_version)
+    def read_prosight_results(self, file: str,
+                              pd_version: str = None) -> pd.DataFrame:
+        """
+        Reads proteoforms exported from Proteome Discoverer (txt). If the
+        columns of ``pd_version`` are not present, the ProSight PD version
+        is detected automatically from the column names
+        (see ``self.pd_version``).
+        """
+        if pd_version is not None and pd_version not in PROSIGHT_CONFIDENCE_COLUMNS:
+            raise ValueError("Unknown ProSight PD version: {} (supported: {})".format(
+                pd_version, ", ".join(PROSIGHT_CONFIDENCE_COLUMNS)))
         df = pd.read_csv(file, on_bad_lines="warn", delimiter="\t")
-        # df = df[df[self.subsequence_confidence] == 'High']
-        # df = df[df[self.annotated_confidence] != 'High']
-            # df = df.sort_values(by=["# PrSMs"], ascending=False).head(10)
-            # print(list(df["# PrSMs"]))
-            # print(list(df["Theo. Mass [Da]"]))
-        print ("opened", file)
-        print("Number of all identified Proteoforms:", len(df.index))
+        missing = [col for col in (self.sequence, self.prsms) if col not in df.columns]
+        if missing:
+            raise ValueError("Columns missing in {}: {}. Is this a ProSight PD "
+                             "proteoform export?".format(file, missing))
+        candidates = ([pd_version] if pd_version else []) +             [v for v in PROSIGHT_CONFIDENCE_COLUMNS if v != pd_version]
+        for version in candidates:
+            if all(col in df.columns for col in PROSIGHT_CONFIDENCE_COLUMNS[version]):
+                break
+        else:
+            raise ValueError("No ProSight PD confidence columns found in {} "
+                             "(supported versions: {})".format(
+                                 file, ", ".join(PROSIGHT_CONFIDENCE_COLUMNS)))
+        if pd_version is None:
+            print("Detected", version)
+        elif version != pd_version:
+            print("Columns of {} not found, detected {}".format(pd_version, version))
+        self.pd_version = version
+        self.annotated_confidence, self.subsequence_confidence = \
+            PROSIGHT_CONFIDENCE_COLUMNS[version]
+        print("Opened", file)
+        print("Number of all identified proteoforms:", len(df.index))
         return df
-    
-    
-    
-    def clear_sequences(self, sequences):
-        """ sequence format M.KSDSDPRTSIIV.K """
-        clear_sequences = []
-        aa_list = ['A', 'C', 'D', 'E', 'F', 'G', 'H', 'I', 'K', 'L', 'M', 
-                        'N', 'P', 'Q', 'R', 'S', 'T', 'V', 'W', 'Y']
-        for seq in sequences :
-            # remove all numbers between brackets [] (contains mass shift)
-            seq = re.sub("[\[].*?[\]]", "", seq)
-            try:
-                n_term_from_cleavage, sequence, c_term_from_cleavage = seq.split(".")
-                sequence = [i for i in sequence if i  in aa_list]
-                clear_sequences.append("".join(sequence))
-            except: 
-                print("something is wrong the sequence", seq)
-        return clear_sequences
 
-    
-    
-    
+    @staticmethod
+    def clear_sequence(seq: str) -> str:
+        """
+        Removes flanking residues, modifications and mass shifts, e.g.
+        'M.KS(+79.97)[Acetyl]DSDPR.T' -> 'KSDSDPR'. Parentheses that only
+        enclose residues (TopPIC style, e.g. '(M)[Acetyl]') are kept as
+        residues.
+        """
+        seq = re.sub(r"\[.*?\]|\((?![A-Z]+\))[^)]*\)", "", str(seq))
+        if seq.count(".") >= 2:
+            seq = seq.split(".")[1]
+        return "".join(aa for aa in seq if aa in Settings.aa_list)
+
+    def clear_sequences(self, sequences) -> list:
+        return [self.clear_sequence(seq) for seq in sequences]
+
     def read_toppic_results(self, file: str) -> pd.DataFrame:
-        df = pd.read_csv(file, on_bad_lines="warn", delimiter=",")
-        # df = df[df[]]
-        print ("opened", file)
-        print("Number of Proteoforms:", len(df.index))
-        print("Analysis is sequence-based! Modified Proteoforms with the same \
-              amino acid sequence are not count multiple times")
-        return df
-    
-    
-    
-    def read_sequence_list(self, file:str) -> pd.DataFrame:
-        """ column name: Sequence """
-        try:
-            df = pd.read_csv(file, on_bad_lines="warn", sep=None, engine="python")# sep='\s+')
-            df["Sequence"][0]
-        except:
-            try:
-                df = pd.read_csv(file, on_bad_lines="warn", sep=",", engine="python")# sep='\s+')
-                df["Sequence"][0]
-            except:
-                print("Error during loading the file. File Structure correct?")
-        print(df)
-        if "." in df["Sequence"][0]: 
-            df["Sequence"] = self.clear_sequences(df["Sequence"])
-        if "#PrSMs" not in df.columns:
-            print("No #PrSMs column!")
-            df["#PrSMs"] = [1 for i in df.index]
+        """
+        Reads a TopPIC proteoform table. The sequence is taken from the
+        'cleanSeq' column, or derived from 'Proteoform' if absent.
+        """
+        df = pd.read_csv(file, on_bad_lines="warn", sep=None, engine="python")
+        if "cleanSeq" not in df.columns:
+            if "Proteoform" not in df.columns:
+                raise ValueError("TopPIC file needs a 'cleanSeq' or "
+                                 "'Proteoform' column")
+            df["cleanSeq"] = self.clear_sequences(df["Proteoform"])
+        print("Opened", file)
+        print("Number of proteoforms:", len(df.index))
+        print("Analysis is sequence-based! Modified proteoforms with the same "
+              "amino acid sequence are not counted multiple times")
         return df
 
-
+    def read_sequence_list(self, file: str) -> pd.DataFrame:
+        """
+        Reads a csv/tsv file with a 'Sequence' column and optionally a
+        '#PrSMs' column.
+        """
+        df = None
+        for sep in (",", "\t", ";"):
+            candidate = pd.read_csv(file, on_bad_lines="warn", sep=sep)
+            if Settings.database_sequence in candidate.columns:
+                df = candidate
+                break
+        if df is None:
+            raise ValueError("No '{}' column found in {} (supported "
+                             "separators: comma, tab, semicolon)".format(
+                                 Settings.database_sequence, file))
+        df = df.dropna(subset=[Settings.database_sequence])
+        df[Settings.database_sequence] = self.clear_sequences(
+            df[Settings.database_sequence])
+        if Settings.database_prsms not in df.columns:
+            print("No {} column found, each proteoform is counted once".format(
+                Settings.database_prsms))
+            df[Settings.database_prsms] = 1
+        print("Opened", file)
+        print("Number of proteoforms:", len(df.index))
+        return df
 
     def extract_properties_multiple_data(self, all_data_dict_df: dict,
                                          c_score_filter: int = 0) -> dict:
         """
-        Parameters
-        ----------
-        all_data_dict_df : dict
-            read_multiple_data output.
-
-        Returns
-        -------
-        dict_data : dict
-            Dictionary .
-
+        Extracts properties of multiple ProSight PD results
+        ({file_name: dataframe}). read_prosight_results must be called first.
         """
-        files = all_data_dict_df.keys()
-        dict_data = {"file_names":[], "sequences":[], "masses":[], "seq_mass":[],
-                     "gravys":[], "pis":[], "annotated":[], "subsequence":[], 
-                     "residue_cleavage":[], "c_score":[], "prsms":[]}
-        for file in files:
-            file_name = file #_extract_file_name(file)
-            data = all_data_dict_df[file]  # dataframe for each file
+        dict_data = {"file_names": [], "sequences": [], "masses": [], "seq_mass": [],
+                     "gravys": [], "pis": [], "annotated": [], "subsequence": [],
+                     "residue_cleavage": [], "c_score": [], "prsms": []}
+        for file, data in all_data_dict_df.items():
             data = data[data[self.c_score] > c_score_filter]
-            # data = data[data[read_proteoforms.annotated_confidence] == 'High']
             masses = list(data[self.mass])
             sequences = list(data[self.sequence])
-            pis = [proteomic_tools.calculate_pI(seq) for seq in sequences]
-            gravys = [proteomic_tools.calculate_gravy(seq) for seq in sequences]
-            annotated = list(data[self.annotated_confidence])
-            subsequence = list(data[self.subsequence_confidence])
-            residue_cleavage = list(data[self.residue_cleavage])
-            c_score = list(data[self.c_score])
-            prsms = list(data[self.prsms])
-
-            dict_data["file_names"].append([file_name, file])
-            dict_data["sequences"].append(gravys)
+            dict_data["file_names"].append([file, file])
+            dict_data["sequences"].append(sequences)
             dict_data["masses"].append(masses)
             dict_data["seq_mass"].append(list(zip(sequences, masses)))
-            dict_data["gravys"].append(gravys)
-            dict_data["pis"].append(pis)
-            dict_data["annotated"].append(annotated)
-            dict_data["subsequence"].append(subsequence)
-            dict_data["residue_cleavage"].append(residue_cleavage)
-            dict_data["c_score"].append(c_score)
-            dict_data["prsms"].append(prsms)
-            
-            
+            dict_data["gravys"].append(
+                [proteomic_tools.calculate_gravy(seq) for seq in sequences])
+            dict_data["pis"].append(
+                [proteomic_tools.calculate_pI(seq) for seq in sequences])
+            dict_data["annotated"].append(list(data[self.annotated_confidence]))
+            dict_data["subsequence"].append(list(data[self.subsequence_confidence]))
+            dict_data["residue_cleavage"].append(list(data[self.residue_cleavage]))
+            dict_data["c_score"].append(list(data[self.c_score]))
+            dict_data["prsms"].append(list(data[self.prsms]))
         return dict_data
-    
-    
-    
