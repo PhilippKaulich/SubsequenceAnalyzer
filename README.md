@@ -37,6 +37,7 @@
 - [Tests](#tests)
 - [Contributions](#contributions)
 - [Changelog](#changelog)
+- [Use of AI](#use-of-ai)
 - [License](#license)
 
 
@@ -258,6 +259,11 @@ AT, Many ideas for data visualization
 - v1.0.3 (December 2022): Improved visualization, added histograms to heatmap
 - v2.0.1 (January 2023): New Graphical User Interface, added proteoform protein analysis
 - v2.1.0: Compatibility with current pandas (2.x/3.x, copy-on-write: the cleavage heatmap was empty before) and matplotlib (>= 3.9), stricter handling of ambiguous proteoforms (X and X' must both match), start methionine excision only for proteins starting with M, fixed TopPIC selection in the GUI, redesigned GUI (responsive, background analysis, result summary, demo data button, automatic ProSight PD version detection), E. coli demo fasta, unit tests and CI
+
+
+## Use of AI
+
+The code and parts of the texts of version 2.1.0 of this project (bugfixes, redesigned GUI, tests and README revision) were generated with the help of Claude (Anthropic), an AI assistant. The author is responsible for the content.
 
 
 ## License
