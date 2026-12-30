@@ -1,0 +1,46 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "subsequence-analyzer"
+description = "Analysis of proteoform termini and potential cleavage sites in top-down proteomics data"
+readme = "README.md"
+authors = [{ name = "Philipp T. Kaulich" }]
+license = "BSD-3-Clause"
+license-files = ["LICENSE"]
+requires-python = ">=3.10"
+dynamic = ["version"]
+dependencies = [
+    "adjustText>=1.0",
+    "biopython>=1.81",
+    "matplotlib>=3.7",
+    "pandas>=2.0",
+]
+
+[project.optional-dependencies]
+gui = ["PyQt5>=5.15"]
+test = ["pytest>=7"]
+
+[project.scripts]
+subsequence-analyzer = "subsequence_analyzer.cli:main"
+
+[project.gui-scripts]
+subsequence-analyzer-gui = "subsequence_analyzer.gui:main"
+
+[project.urls]
+Repository = "https://github.com/PhilippKaulich/SubsequenceAnalyzer"
+
+[tool.setuptools]
+packages = ["subsequence_analyzer"]
+
+[tool.setuptools.package-data]
+subsequence_analyzer = ["*.svg"]
+
+[tool.setuptools.dynamic]
+version = { attr = "subsequence_analyzer.__version__" }
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
+addopts = "--doctest-modules --ignore=GUI.py"

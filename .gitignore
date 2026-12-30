@@ -11,3 +11,6 @@ venv/
 Datasets_all/
 Various/Pictures.pptx
 temp/
+*.egg-info/
+build/
+results/
