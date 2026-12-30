@@ -1,8 +1,1 @@
-adjustText>=0.8
-biopython>=1.81
-matplotlib>=3.7
-numpy>=1.24
-pandas>=1.5
-PyQt5>=5.15
-pyteomics>=4.6
-seaborn>=0.12
+-e .[gui]
